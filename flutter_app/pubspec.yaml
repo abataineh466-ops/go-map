@@ -7,10 +7,11 @@ environment:
   sdk: '>=3.2.0 <4.0.0'
 
 dependencies:
+  flutter_tts: ^4.2.0
   flutter:
     sdk: flutter
-  maplibre_gl: ^0.20.0
-  geolocator: ^13.0.1
+  maplibre_gl: ^0.28.1
+  geolocator: ^14.1.2
   supabase_flutter: ^2.6.0
   google_generative_ai: ^0.4.6
   http: ^1.2.2
