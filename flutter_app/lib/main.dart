@@ -8,7 +8,7 @@ Future<void> main() async {
   if (SupabaseConfig.anonKey != 'YOUR_SUPABASE_ANON_KEY') {
     await Supabase.initialize(
       url: SupabaseConfig.url,
-      anonKey: SupabaseConfig.anonKey,
+      publishableKey: SupabaseConfig.anonKey,
     );
   }
   runApp(const GoMapApp());
@@ -22,7 +22,7 @@ class GoMapApp extends StatelessWidget {
     return MaterialApp(
       title: 'Go Map',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData.dark(isMaterial3: true),
+      theme: ThemeData.dark(useMaterial3: true),
       home: const Map3DScreen(),
     );
   }
