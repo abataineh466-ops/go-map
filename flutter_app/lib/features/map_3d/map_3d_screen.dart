@@ -32,8 +32,10 @@ class _Map3DScreenState extends State<Map3DScreen> {
 
   final Map<String, MapPoi> _circleToPoi = {};
   final Set<String> _warnedCameraIds = {};
+  List<MapPoi> _nearbyPois = [];
   List<SearchPlaceResult> _searchResults = [];
   List<MapPoi> _routeCameras = [];
+  String _selectedCategory = 'all';
 
   StreamSubscription<Position>? _navSubscription;
   LatLng _currentCenter = _defaultCenter;
@@ -176,6 +178,7 @@ class _Map3DScreenState extends State<Map3DScreen> {
                     ),
                   );
                 }
+
                 return Text(
                   snapshot.data ?? 'معلم أثري وتاريخي مسجل على خريطة جو ماب.',
                   textDirection: TextDirection.rtl,
@@ -199,6 +202,237 @@ class _Map3DScreenState extends State<Map3DScreen> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  String _categoryFor(MapPoi poi) {
+    if (poi.category == 'speed_camera') return 'speed_camera';
+    if (poi.category == 'heritage' || poi.category == 'landmark') return 'heritage';
+    if (['traffic_jam', 'hazard', 'road_closed'].contains(poi.category)) return 'reports';
+    return 'service';
+  }
+
+  String _categoryLabel(String category) {
+    switch (category) {
+      case 'heritage':
+        return 'معالم';
+      case 'speed_camera':
+        return 'كاميرات';
+      case 'reports':
+        return 'بلاغات';
+      case 'service':
+        return 'خدمات';
+      default:
+        return 'الكل';
+    }
+  }
+
+  int _categoryCount(String category) => category == 'all'
+      ? _nearbyPois.length
+      : _nearbyPois.where((poi) => _categoryFor(poi) == category).length;
+
+  IconData _categoryIcon(String category) {
+    switch (category) {
+      case 'heritage':
+        return Icons.account_balance;
+      case 'speed_camera':
+        return Icons.speed;
+      case 'reports':
+        return Icons.warning_amber_rounded;
+      case 'service':
+        return Icons.place_outlined;
+      default:
+        return Icons.layers_outlined;
+    }
+  }
+
+  Color _categoryColor(String category) {
+    switch (category) {
+      case 'heritage':
+        return const Color(0xFFFFB300);
+      case 'speed_camera':
+        return const Color(0xFFFF5252);
+      case 'reports':
+        return const Color(0xFFFF8A50);
+      default:
+        return const Color(0xFF26C6DA);
+    }
+  }
+
+  List<MapPoi> get _visiblePois => _selectedCategory == 'all'
+      ? _nearbyPois
+      : _nearbyPois.where((poi) => _categoryFor(poi) == _selectedCategory).toList();
+
+  Future<void> _renderPoiMarkers() async {
+    final controller = _mapController;
+    if (controller == null) return;
+    await controller.clearCircles();
+    _circleToPoi.clear();
+    for (final poi in _visiblePois) {
+      final category = _categoryFor(poi);
+      final color = _categoryColor(category).value.toRadixString(16).substring(2);
+      final circle = await controller.addCircle(CircleOptions(
+        geometry: poi.location,
+        circleRadius: category == 'heritage' ? 10.5 : (category == 'speed_camera' ? 9.0 : 7.5),
+        circleColor: '#$color',
+        circleStrokeWidth: 2.2,
+        circleStrokeColor: '#FFFFFF',
+      ));
+      _circleToPoi[circle.id] = poi;
+    }
+  }
+
+  void _selectCategory(String category) {
+    if (_selectedCategory == category) return;
+    setState(() => _selectedCategory = category);
+    _renderPoiMarkers();
+  }
+
+  void _openPoiDetails(MapPoi poi) {
+    if (poi.category == 'heritage' || poi.category == 'landmark') {
+      _openHeritageCard(poi);
+      return;
+    }
+    final category = _categoryFor(poi);
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: const Color(0xFF161B24),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Icon(_categoryIcon(category), color: _categoryColor(category), size: 28),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      poi.title,
+                      textDirection: TextDirection.rtl,
+                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                _categoryLabel(category),
+                textDirection: TextDirection.rtl,
+                style: TextStyle(color: _categoryColor(category)),
+              ),
+              const SizedBox(height: 18),
+              ElevatedButton.icon(
+                onPressed: () {
+                  Navigator.pop(ctx);
+                  _navigateTo(poi.location, poi.title);
+                },
+                icon: const Icon(Icons.directions),
+                label: const Text('الاتجاه إلى الموقع'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _openNearbySheet() {
+    final sortedPois = [..._nearbyPois]
+      ..sort((a, b) => RoutingService.distanceMetersBetween(_currentCenter, a.location)
+          .compareTo(RoutingService.distanceMetersBetween(_currentCenter, b.location)));
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: const Color(0xFF141820),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) {
+          final pois = _selectedCategory == 'all'
+              ? sortedPois
+              : sortedPois.where((poi) => _categoryFor(poi) == _selectedCategory).toList();
+          return SafeArea(
+            child: SizedBox(
+              height: MediaQuery.of(ctx).size.height * 0.78,
+              child: Column(children: [
+                const SizedBox(height: 10),
+                Container(width: 38, height: 4, decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(4))),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 18, 20, 10),
+                  child: Row(children: [
+                    Text('${_nearbyPois.length}', style: const TextStyle(color: Color(0xFF26C6DA), fontSize: 22, fontWeight: FontWeight.bold)),
+                    const SizedBox(width: 8),
+                    const Expanded(child: Text('مكان حولك', textDirection: TextDirection.rtl, style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold))),
+                    IconButton(
+                      tooltip: 'تحديث الأماكن',
+                      onPressed: () { Navigator.pop(ctx); _loadNearbyPois(); },
+                      icon: const Icon(Icons.refresh),
+                    ),
+                  ]),
+                ),
+                SizedBox(
+                  height: 44,
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    children: [
+                      for (final category in ['all', 'heritage', 'speed_camera', 'reports', 'service'])
+                        Padding(
+                          padding: const EdgeInsetsDirectional.only(end: 8),
+                          child: ChoiceChip(
+                            label: Text('${_categoryLabel(category)} ${_categoryCount(category)}'),
+                            selected: _selectedCategory == category,
+                            onSelected: (_) { _selectCategory(category); setModalState(() {}); },
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Expanded(
+                  child: pois.isEmpty
+                      ? Center(
+                          child: Text(
+                            _nearbyPois.isEmpty ? 'لا توجد أماكن محمّلة حالياً. حدّث الخريطة للمحاولة مجدداً.' : 'لا توجد أماكن ضمن هذا التصنيف.',
+                            textDirection: TextDirection.rtl,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(color: Colors.white70),
+                          ),
+                        )
+                      : ListView.separated(
+                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
+                          itemCount: pois.length,
+                          separatorBuilder: (_, __) => const SizedBox(height: 8),
+                          itemBuilder: (context, index) {
+                            final poi = pois[index];
+                            final category = _categoryFor(poi);
+                            final distance = RoutingService.distanceMetersBetween(_currentCenter, poi.location);
+                            final distanceLabel = distance < 1000 ? '${distance.round()} م' : '${(distance / 1000).toStringAsFixed(1)} كم';
+                            return Material(
+                              color: const Color(0xFF1E2430),
+                              borderRadius: BorderRadius.circular(14),
+                              child: ListTile(
+                                leading: CircleAvatar(
+                                  backgroundColor: _categoryColor(category).withValues(alpha: 0.15),
+                                  child: Icon(_categoryIcon(category), color: _categoryColor(category), size: 20),
+                                ),
+                                title: Text(poi.title, textDirection: TextDirection.rtl, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
+                                subtitle: Text('${_categoryLabel(category)} • $distanceLabel', textDirection: TextDirection.rtl),
+                                trailing: const Icon(Icons.chevron_left),
+                                onTap: () { Navigator.pop(ctx); _openPoiDetails(poi); },
+                              ),
+                            );
+                          },
+                        ),
+                ),
+              ]),
+            ),
+          );
+        },
       ),
     );
   }
@@ -274,7 +508,7 @@ class _Map3DScreenState extends State<Map3DScreen> {
 
       final camerasOnRoute = _routingService.findCamerasAlongRoute(
         route.points,
-        _circleToPoi.values.toList(),
+        _nearbyPois,
       );
 
       setState(() {
@@ -417,24 +651,9 @@ class _Map3DScreenState extends State<Map3DScreen> {
     setState(() => _isLoadingPois = true);
     try {
       final fetched = await _mapDataService.fetchNearbyPoints(center: _currentCenter, radiusMeters: 8000);
-      final pois = [...fetched, ..._localSessionReports];
-      await _updateHeritage3DSource(pois);
-
-      await c.clearCircles();
-      _circleToPoi.clear();
-
-      for (final poi in pois) {
-        final isCam = poi.category == 'speed_camera';
-        final isHeritage = poi.category == 'heritage';
-        final circle = await c.addCircle(CircleOptions(
-          geometry: poi.location,
-          circleRadius: isHeritage ? 10.5 : (isCam ? 9.0 : 7.5),
-          circleColor: isHeritage ? '#FFB300' : (isCam ? '#FF3B30' : (poi.category == 'service' ? '#00C7BE' : '#FF9500')),
-          circleStrokeWidth: 2.2,
-          circleStrokeColor: '#FFFFFF',
-        ));
-        _circleToPoi[circle.id] = poi;
-      }
+      _nearbyPois = [...fetched, ..._localSessionReports];
+      await _updateHeritage3DSource(_nearbyPois);
+      await _renderPoiMarkers();
     } finally {
       if (mounted) setState(() => _isLoadingPois = false);
     }
@@ -445,11 +664,7 @@ class _Map3DScreenState extends State<Map3DScreen> {
     _mapController?.onCircleTapped.add((circle) {
       final poi = _circleToPoi[circle.id];
       if (poi == null) return;
-      if (poi.category == 'heritage') {
-        _openHeritageCard(poi);
-      } else {
-        _showMessage('${poi.category == 'speed_camera' ? '🚨' : '📍'} ${poi.title}');
-      }
+      _openPoiDetails(poi);
     });
     await _loadNearbyPois();
   }
@@ -671,6 +886,31 @@ class _Map3DScreenState extends State<Map3DScreen> {
                           onSubmitted: _runGlobalSearch,
                         ),
                       ),
+                      Container(
+                        margin: const EdgeInsets.only(top: 8),
+                        height: 42,
+                        child: ListView(
+                          scrollDirection: Axis.horizontal,
+                          children: [
+                            for (final category in ['all', 'heritage', 'speed_camera', 'reports', 'service'])
+                              Padding(
+                                padding: const EdgeInsetsDirectional.only(end: 8),
+                                child: ChoiceChip(
+                                  avatar: Icon(
+                                    _categoryIcon(category),
+                                    size: 16,
+                                    color: _selectedCategory == category
+                                        ? Colors.black
+                                        : _categoryColor(category),
+                                  ),
+                                  label: Text('${_categoryLabel(category)} ${_categoryCount(category)}'),
+                                  selected: _selectedCategory == category,
+                                  onSelected: (_) => _selectCategory(category),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
                       if (_searchResults.isNotEmpty)
                         Container(
                           margin: const EdgeInsets.only(top: 6),
@@ -748,6 +988,17 @@ class _Map3DScreenState extends State<Map3DScreen> {
             bottom: _activeRoute != null ? 176 : 96,
             child: Column(
               children: [
+                FloatingActionButton.small(
+                  heroTag: 'nearby_places_btn',
+                  onPressed: _openNearbySheet,
+                  tooltip: 'استكشف الأماكن القريبة',
+                  child: Badge(
+                    label: Text('${_nearbyPois.length}'),
+                    isLabelVisible: _nearbyPois.isNotEmpty,
+                    child: const Icon(Icons.explore_outlined),
+                  ),
+                ),
+                const SizedBox(height: 10),
                 FloatingActionButton.small(
                   heroTag: 'refresh_pois_btn', onPressed: _loadNearbyPois, tooltip: 'تحديث الآثار والكاميرات',
                   child: _isLoadingPois ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.radar),

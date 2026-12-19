@@ -1,17 +1,26 @@
-# go_map
+# Go Map
 
-A new Flutter project.
+تطبيق ملاحة واكتشاف أماكن مبني باستخدام Flutter، بواجهة عربية، وخريطة تفاعلية ثلاثية الأبعاد.
 
-## Getting Started
+## المزايا المتاحة
 
-This project is a starting point for a Flutter application.
+- البحث العالمي عن المواقع، واستعراض الأماكن القريبة مصنفة إلى معالم وكاميرات وبلاغات وخدمات، مع المسافة لكل مكان.
+- عرض المعالم والكاميرات والبلاغات على الخريطة، مع تفاصيل المكان وإمكانية بدء التوجيه إليه.
+- إنشاء مسارات قيادة، وملاحة مباشرة عبر GPS مع تعليمات صوتية وتنبيهات كاميرات السرعة.
+- إرسال بلاغات مرورية؛ تحفظ محلياً للجلسة، وتنشر على Supabase عند إعداد الاتصال.
+- مساعد Gemini للإجابة عن الأسئلة المتعلقة بالموقع، ووصف المعالم التاريخية.
 
-A few resources to get you started if this is your first Flutter project:
+## التشغيل
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+```bash
+cd flutter_app
+flutter pub get
+flutter run \
+  --dart-define=SUPABASE_URL=https://your-project.supabase.co \
+  --dart-define=SUPABASE_ANON_KEY=your-anon-key \
+  --dart-define=GEMINI_API_KEY=your-gemini-api-key
+```
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+مفتاح Gemini اختياري، كما يمكن تشغيل التطبيق من دون Supabase؛ في هذه الحالة تبقى بيانات OpenStreetMap والبلاغات المحلية متاحة. لنشر البلاغات ومزامنة النقاط، شغّل ملفات الترحيل الموجودة في `supabase/migrations` على مشروع Supabase الخاص بك. لا تضع المفاتيح السرية في ملفات المصدر.
+
+تحتاج الخرائط والبحث والمسارات إلى اتصال بالإنترنت، وتحتاج الملاحة المباشرة إلى إذن الموقع. ميزات التتبع الاجتماعي والحافلات والخرائط الداخلية والواقع المعزز الواردة في خطة المشروع تحتاج خدمات وبيانات إضافية غير موجودة في هذا المستودع حالياً.
